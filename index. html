@@ -1,0 +1,820 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Tomy Photocard V3 - Enhanced</title>
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @keyframes pulse {
+            0%, 100% { transform: scale(1); opacity: 1; }
+            50% { transform: scale(1.1); opacity: 0.8; }
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .video-mirror {
+            transform: scaleX(-1);
+        }
+        .photo-mirror {
+            transform: scaleX(-1);
+        }
+        .animate-in {
+            animation: fadeIn 0.3s ease-out;
+        }
+
+        /* MEDIA QUERY UNTUK LAYOUT UTAMA */
+        /* Default: Satu kolom (untuk mobile) */
+        .main-grid {
+            display: grid; 
+            grid-template-columns: 1fr; /* Default 1 kolom */
+            gap: 16px; /* Mengurangi gap */
+        }
+
+        /* Tablet/Desktop: Dua kolom */
+        @media (min-width: 768px) {
+            .main-grid {
+                grid-template-columns: 1fr 1fr; /* 2 kolom di layar yang lebih besar */
+                gap: 24px;
+            }
+        }
+
+        /* Override global styles for better mobile fit */
+        body {
+            margin: 0;
+            padding: 0;
+        }
+        #root > div {
+            padding: 10px; /* Mengurangi padding wrapper */
+        }
+
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useRef, useEffect } = React;
+
+        const TomyPhotocard = () => {
+            const [stream, setStream] = useState(null);
+            const [photos, setPhotos] = useState([]);
+            const [layout, setLayout] = useState('2x3');
+            const [frame, setFrame] = useState('classic');
+            const [filter, setFilter] = useState('none');
+            const [stickers, setStickers] = useState([]);
+            const [textOverlays, setTextOverlays] = useState([]);
+            const [showCamera, setShowCamera] = useState(false);
+            const [countdown, setCountdown] = useState(null);
+            const [bgColor, setBgColor] = useState('#fce7f3');
+            const [bgPattern, setBgPattern] = useState('solid');
+            const [brightness, setBrightness] = useState(100);
+            const [contrast, setContrast] = useState(100);
+            const [saturation, setSaturation] = useState(100);
+            const [blur, setBlur] = useState(0);
+            const [hue, setHue] = useState(0);
+            const [facingMode, setFacingMode] = useState('user'); // 'user' = depan, 'environment' = belakang
+            const videoRef = useRef(null);
+            const canvasRef = useRef(null);
+            const downloadRef = useRef(null);
+
+            const layouts = {
+                '1x1': { cols: 1, rows: 1, max: 1 },
+                '2x2': { cols: 2, rows: 2, max: 4 },
+                '3x3': { cols: 3, rows: 3, max: 9 },
+                '2x3': { cols: 2, rows: 3, max: 6 },
+                '3x2': { cols: 3, rows: 2, max: 6 },
+                '1x4': { cols: 1, rows: 4, max: 4 },
+                '4x1': { cols: 4, rows: 1, max: 4 },
+                '2x4': { cols: 2, rows: 4, max: 8 }
+            };
+
+            const frames = [
+                { id: 'classic', name: 'Classic', color: '#ffffff' },
+                { id: 'polaroid', name: 'Polaroid', color: '#f5f5dc' },
+                { id: 'film', name: 'Film', color: '#2c2c2c' },
+                { id: 'cute', name: 'Cute', color: '#ff69b4' },
+                { id: 'vintage', name: 'Vintage', color: '#8b7355' },
+                { id: 'neon', name: 'Neon', color: '#00ff00' },
+                { id: 'gold', name: 'Gold', color: '#ffd700' },
+                { id: 'pastel', name: 'Pastel', color: '#e6e6fa' }
+            ];
+
+            const filters = [
+                { id: 'none', name: 'Original', emoji: '📷' },
+                { id: 'grayscale', name: 'B&W', emoji: '⚫' },
+                { id: 'sepia', name: 'Sepia', emoji: '🟤' },
+                { id: 'warm', name: 'Warm', emoji: '🔥' },
+                { id: 'cool', name: 'Cool', emoji: '❄️' },
+                { id: 'vintage', name: 'Retro', emoji: '📼' },
+                { id: 'vibrant', name: 'Vibrant', emoji: '🌈' },
+                { id: 'noir', name: 'Noir', emoji: '🎬' },
+                { id: 'pastel', name: 'Pastel', emoji: '🎨' },
+                { id: 'sunset', name: 'Sunset', emoji: '🌅' },
+                { id: 'ocean', name: 'Ocean', emoji: '🌊' },
+                { id: 'dream', name: 'Dream', emoji: '✨' }
+            ];
+
+            const bgColors = [
+                { color: '#ffffff', name: 'White' },
+                { color: '#fce7f3', name: 'Pink' },
+                { color: '#e9d5ff', name: 'Purple' },
+                { color: '#dbeafe', name: 'Blue' },
+                { color: '#fef3c7', name: 'Yellow' },
+                { color: '#333333', name: 'Dark' },
+                { color: '#fecaca', name: 'Red' },
+                { color: '#d1fae5', name: 'Green' },
+                { color: '#fed7aa', name: 'Orange' },
+                { color: '#e0e7ff', name: 'Indigo' },
+                { color: '#fce4ec', name: 'Rose' },
+                { color: '#b2dfdb', name: 'Teal' },
+                { color: '#fff9c4', name: 'Lemon' },
+                { color: '#d1c4e9', name: 'Lavender' },
+                { color: '#ffccbc', name: 'Peach' },
+                { color: '#c8e6c9', name: 'Mint' }
+            ];
+
+            const bgPatterns = [
+                { id: 'solid', name: 'Solid', emoji: '⬜' },
+                { id: 'gradient', name: 'Gradient', emoji: '🌈' },
+                { id: 'dots', name: 'Dots', emoji: '⚫' },
+                { id: 'stripes', name: 'Stripes', emoji: '🦓' },
+                { id: 'hearts', name: 'Hearts', emoji: '❤️' },
+                { id: 'stars', name: 'Stars', emoji: '⭐' }
+            ];
+
+            const stickerOptions = [
+                '❤️', '💖', '💕', '💗', '💝', '💘',
+                '⭐', '✨', '🌟', '💫', '⚡', '🔥',
+                '🎉', '🎊', '🎈', '🎁', '🎀', '🎂',
+                '🌈', '☀️', '🌙', '⭐', '💎', '👑',
+                '😊', '😎', '🥰', '😍', '🤩', '😘',
+                '🌸', '🌺', '🌻', '🌹', '🌷', '🌼',
+                '🦋', '🐱', '🐶', '🐰', '🐻', '🐼',
+                '🍓', '🍒', '🍑', '🍊', '🍋', '🍉',
+                '🎵', '🎶', '🎸', '🎤', '🎧', '🎹'
+            ];
+
+            useEffect(() => {
+                return () => {
+                    if (stream) {
+                        stream.getTracks().forEach(track => track.stop());
+                    }
+                };
+            }, [stream]);
+
+            const startCamera = async () => {
+                try {
+                    // Stop existing stream first
+                    if (stream) {
+                        stream.getTracks().forEach(track => track.stop());
+                    }
+
+                    const constraints = {
+                        video: { 
+                            facingMode: facingMode,
+                            width: { ideal: 1920 },
+                            height: { ideal: 1080 }
+                        }
+                    };
+                    const mediaStream = await navigator.mediaDevices.getUserMedia(constraints);
+                    setStream(mediaStream);
+                    setShowCamera(true);
+                    
+                    // Wait a bit then attach to video element
+                    setTimeout(() => {
+                        if (videoRef.current) {
+                            videoRef.current.srcObject = mediaStream;
+                            videoRef.current.play().catch(err => console.log('Play error:', err));
+                        }
+                    }, 100);
+                } catch (err) {
+                    console.error('Error accessing camera:', err);
+                    alert('❌ Tidak bisa akses kamera!\n\nPastikan:\n✓ Izin kamera sudah diberikan\n✓ Tidak ada aplikasi lain yang pakai kamera\n✓ Gunakan HTTPS atau localhost\n✓ Browser support getUserMedia');
+                }
+            };
+
+            const stopCamera = () => {
+                if (stream) {
+                    stream.getTracks().forEach(track => track.stop());
+                    setStream(null);
+                }
+                if (videoRef.current) {
+                    videoRef.current.srcObject = null;
+                }
+                setShowCamera(false);
+            };
+
+            const switchCamera = async () => {
+                const newFacingMode = facingMode === 'user' ? 'environment' : 'user';
+                setFacingMode(newFacingMode);
+                if (showCamera) {
+                    stopCamera();
+                    setTimeout(() => {
+                        startCamera();
+                    }, 200);
+                }
+            };
+
+            const takePhoto = () => {
+                if (photos.length >= layouts[layout].max) {
+                    alert(`❌ Layout ${layout} maksimal ${layouts[layout].max} foto!`);
+                    return;
+                }
+
+                if (!videoRef.current || !videoRef.current.srcObject) {
+                    alert('❌ Kamera belum siap! Tunggu sebentar atau restart kamera.');
+                    return;
+                }
+
+                setCountdown(3);
+                let count = 3;
+                const timer = setInterval(() => {
+                    count--;
+                    if (count <= 0) {
+                        clearInterval(timer);
+                        setCountdown(null);
+                        capturePhoto();
+                    } else {
+                        setCountdown(count);
+                    }
+                }, 1000);
+            };
+
+            const capturePhoto = () => {
+                const canvas = document.createElement('canvas');
+                const video = videoRef.current;
+                
+                if (!video || video.videoWidth === 0) {
+                    alert('❌ Video belum ready! Tunggu sebentar atau restart kamera.');
+                    return;
+                }
+
+                canvas.width = video.videoWidth;
+                canvas.height = video.videoHeight;
+                const ctx = canvas.getContext('2d');
+                
+                // Mirror for front camera
+                if (facingMode === 'user') {
+                    ctx.translate(canvas.width, 0);
+                    ctx.scale(-1, 1);
+                }
+                
+                // Apply filters
+                ctx.filter = getFilterStyle(filter);
+                ctx.drawImage(video, 0, 0);
+                
+                const photoData = canvas.toDataURL('image/png');
+                setPhotos([...photos, photoData]);
+            };
+
+            const addText = () => {
+                const text = prompt('✍️ Masukkan teks yang mau ditambahkan:');
+                if (text && text.trim()) {
+                    const color = prompt('🎨 Warna teks (contoh: #ffffff, red, blue):', '#ffffff');
+                    const size = prompt('📏 Ukuran teks (20-80):', '40');
+                    setTextOverlays([...textOverlays, {
+                        text: text.trim(),
+                        x: 50,
+                        y: 30,
+                        color: color || '#ffffff',
+                        size: parseInt(size) || 40,
+                        id: Date.now()
+                    }]);
+                }
+            };
+
+            const addCustomEmoji = () => {
+                const emoji = prompt('😊 Masukkan emoji atau text (contoh: 🎂, TOMY, LOVE):');
+                if (emoji && emoji.trim()) {
+                    setStickers([...stickers, {
+                        emoji: emoji.trim(),
+                        x: Math.random() * 60 + 20,
+                        y: Math.random() * 60 + 20,
+                        size: 48,
+                        id: Date.now()
+                    }]);
+                }
+            };
+
+            const addSticker = (sticker) => {
+                setStickers([...stickers, {
+                    emoji: sticker,
+                    x: Math.random() * 60 + 20,
+                    y: Math.random() * 60 + 20,
+                    size: 48,
+                    id: Date.now()
+                }]);
+            };
+
+            const getFilterStyle = (filterId) => {
+                const baseFilter = `brightness(${brightness}%) contrast(${contrast}%) saturate(${saturation}%) blur(${blur}px) hue-rotate(${hue}deg)`;
+                switch(filterId) {
+                    case 'grayscale': return `${baseFilter} grayscale(100%)`;
+                    case 'sepia': return `${baseFilter} sepia(80%)`;
+                    case 'warm': return `brightness(${brightness + 5}%) contrast(${contrast + 10}%) saturate(${saturation + 40}%) hue-rotate(-10deg)`;
+                    case 'cool': return `brightness(${brightness}%) contrast(${contrast}%) saturate(${saturation + 20}%) hue-rotate(180deg)`;
+                    case 'vintage': return `${baseFilter} sepia(50%) contrast(120%) brightness(90%)`;
+                    case 'vibrant': return `brightness(${brightness + 10}%) contrast(${contrast + 20}%) saturate(${saturation + 80}%)`;
+                    case 'noir': return `${baseFilter} grayscale(100%) contrast(150%) brightness(90%)`;
+                    case 'pastel': return `brightness(${brightness + 15}%) contrast(${contrast - 10}%) saturate(${saturation - 20}%)`;
+                    case 'sunset': return `brightness(${brightness + 10}%) saturate(${saturation + 30}%) hue-rotate(-20deg) contrast(110%)`;
+                    case 'ocean': return `brightness(${brightness}%) saturate(${saturation + 20}%) hue-rotate(160deg) contrast(105%)`;
+                    case 'dream': return `brightness(${brightness + 20}%) saturate(${saturation - 30}%) blur(1px) contrast(90%)`;
+                    default: return baseFilter;
+                }
+            };
+
+            const drawBackground = (ctx, width, height) => {
+                ctx.fillStyle = bgColor;
+                ctx.fillRect(0, 0, width, height);
+
+                if (bgPattern === 'gradient') {
+                    const gradient = ctx.createLinearGradient(0, 0, width, height);
+                    gradient.addColorStop(0, bgColor);
+                    const lighterColor = adjustBrightness(bgColor, 40);
+                    gradient.addColorStop(1, lighterColor);
+                    ctx.fillStyle = gradient;
+                    ctx.fillRect(0, 0, width, height);
+                } else if (bgPattern === 'dots') {
+                    ctx.fillStyle = adjustBrightness(bgColor, -20);
+                    for (let i = 0; i < width; i += 30) {
+                        for (let j = 0; j < height; j += 30) {
+                            ctx.beginPath();
+                            ctx.arc(i, j, 3, 0, Math.PI * 2);
+                            ctx.fill();
+                        }
+                    }
+                } else if (bgPattern === 'stripes') {
+                    ctx.fillStyle = adjustBrightness(bgColor, -15);
+                    for (let i = 0; i < width; i += 40) {
+                        ctx.fillRect(i, 0, 20, height);
+                    }
+                } else if (bgPattern === 'hearts') {
+                    ctx.font = '30px Arial';
+                    ctx.fillStyle = adjustBrightness(bgColor, -20);
+                    for (let i = 0; i < width; i += 60) {
+                        for (let j = 0; j < height; j += 60) {
+                            ctx.fillText('❤️', i, j);
+                        }
+                    }
+                } else if (bgPattern === 'stars') {
+                    ctx.font = '25px Arial';
+                    ctx.fillStyle = adjustBrightness(bgColor, -20);
+                    for (let i = 0; i < width; i += 60) {
+                        for (let j = 0; j < height; j += 60) {
+                            ctx.fillText('⭐', i, j);
+                        }
+                    }
+                }
+            };
+
+            const adjustBrightness = (color, amount) => {
+                const num = parseInt(color.replace('#', ''), 16);
+                const r = Math.min(255, Math.max(0, (num >> 16) + amount));
+                const g = Math.min(255, Math.max(0, ((num >> 8) & 0x00FF) + amount));
+                const b = Math.min(255, Math.max(0, (num & 0x0000FF) + amount));
+                return '#' + ((r << 16) | (g << 8) | b).toString(16).padStart(6, '0');
+            };
+
+            const generatePhotocard = () => {
+                const canvas = canvasRef.current;
+                const ctx = canvas.getContext('2d');
+                const { cols, rows } = layouts[layout];
+                const photoSize = 400;
+                const spacing = 20;
+                const padding = 60;
+                
+                canvas.width = cols * photoSize + (cols - 1) * spacing + padding * 2;
+                canvas.height = rows * photoSize + (rows - 1) * spacing + padding * 2 + 120;
+
+                // Background with pattern
+                drawBackground(ctx, canvas.width, canvas.height);
+
+                // Title with shadow
+                ctx.shadowColor = 'rgba(0,0,0,0.3)';
+                ctx.shadowBlur = 10;
+                ctx.fillStyle = '#8b5cf6';
+                ctx.font = 'bold 52px Arial';
+                ctx.textAlign = 'center';
+                ctx.fillText('✨ TOMY PHOTOCARD V3 ✨', canvas.width / 2, 60);
+                ctx.shadowBlur = 0;
+
+                // Load and draw photos
+                const loadPromises = photos.map((photo, i) => {
+                    return new Promise((resolve) => {
+                        const img = new Image();
+                        img.onload = () => {
+                            const col = i % cols;
+                            const row = Math.floor(i / cols);
+                            const x = padding + col * (photoSize + spacing);
+                            const y = 100 + row * (photoSize + spacing);
+
+                            // Apply filter
+                            ctx.filter = getFilterStyle(filter);
+                            ctx.drawImage(img, x, y, photoSize, photoSize);
+                            ctx.filter = 'none';
+
+                            // Draw frame
+                            const frameData = frames.find(f => f.id === frame) || frames[0];
+                            ctx.strokeStyle = frameData.color;
+                            ctx.lineWidth = frame === 'polaroid' ? 20 : frame === 'vintage' ? 15 : frame === 'neon' ? 8 : 12;
+                            
+                            if (frame === 'cute') {
+                                ctx.setLineDash([15, 8]);
+                            } else if (frame === 'neon') {
+                                ctx.shadowColor = frameData.color;
+                                ctx.shadowBlur = 20;
+                            }
+                            
+                            ctx.strokeRect(x, y, photoSize, photoSize);
+                            ctx.setLineDash([]);
+                            ctx.shadowBlur = 0;
+
+                            resolve();
+                        };
+                        img.src = photo;
+                    });
+                });
+
+                Promise.all(loadPromises).then(() => {
+                    // Draw stickers
+                    stickers.forEach(sticker => {
+                        ctx.font = `${sticker.size}px Arial`;
+                        ctx.textAlign = 'center';
+                        const stickerX = padding + (sticker.x / 100) * (canvas.width - padding * 2);
+                        const stickerY = 100 + (sticker.y / 100) * (canvas.height - 200);
+                        ctx.fillText(sticker.emoji, stickerX, stickerY);
+                    });
+
+                    // Draw text overlays
+                    textOverlays.forEach(text => {
+                        ctx.fillStyle = text.color;
+                        ctx.font = `bold ${text.size}px Arial`;
+                        ctx.textAlign = 'center';
+                        const textX = padding + (text.x / 100) * (canvas.width - padding * 2);
+                        const textY = 100 + (text.y / 100) * (canvas.height - 200);
+                        
+                        ctx.shadowColor = 'rgba(0,0,0,0.9)';
+                        ctx.shadowBlur = 15;
+                        ctx.shadowOffsetX = 2;
+                        ctx.shadowOffsetY = 2;
+                        ctx.fillText(text.text, textX, textY);
+                        ctx.shadowBlur = 0;
+                        ctx.shadowOffsetX = 0;
+                        ctx.shadowOffsetY = 0;
+                    });
+
+                    // Watermark
+                    ctx.fillStyle = 'rgba(0,0,0,0.6)';
+                    ctx.font = '18px Arial';
+                    ctx.textAlign = 'right';
+                    ctx.fillText('© Tomy Photocard V3 🎨', canvas.width - 20, canvas.height - 20);
+                });
+            };
+
+            const downloadPhotocard = () => {
+                if (photos.length === 0) {
+                    alert('❌ Ambil foto dulu sebelum download!');
+                    return;
+                }
+                generatePhotocard();
+                setTimeout(() => {
+                    const link = downloadRef.current;
+                    link.href = canvasRef.current.toDataURL('image/png', 1.0);
+                    link.download = `tomy-photocard-${Date.now()}.png`;
+                    link.click();
+                }, 600);
+            };
+
+            const resetAll = () => {
+                if (confirm('🔄 Reset semua? Foto dan edit akan hilang!')) {
+                    setPhotos([]);
+                    setStickers([]);
+                    setTextOverlays([]);
+                    setBrightness(100);
+                    setContrast(100);
+                    setSaturation(100);
+                    setBlur(0);
+                    setHue(0);
+                    setFilter('none');
+                    setBgPattern('solid');
+                }
+            };
+
+            return (
+                <div style={{ minHeight: '100vh', background: 'linear-gradient(135deg, #fce7f3 0%, #e9d5ff 30%, #dbeafe 60%, #fef3c7 100%)', padding: '10px' }}>
+                    <div style={{ maxWidth: '1200px', margin: '0 auto' }}>
+                        {/* Header (Ukuran Font lebih kecil, Padding lebih kecil) */}
+                        <div className="animate-in" style={{ textAlign: 'center', marginBottom: '15px', background: 'white', padding: '15px', borderRadius: '15px', boxShadow: '0 8px 30px rgba(0,0,0,0.1)' }}>
+                            <h1 style={{ fontSize: '2rem', fontWeight: 'bold', background: 'linear-gradient(135deg, #8b5cf6 0%, #ec4899 50%, #f59e0b 100%)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent', marginBottom: '4px' }}>
+                                ✨ TOMY PHOTOCARD V3 ✨
+                            </h1>
+                            <p style={{ color: '#6b7280', fontSize: '0.9rem' }}>Bikin photocard super keren dengan fitur lengkap! 🚀</p>
+                        </div>
+
+                        {/* Main Grid: Kamera/Kontrol */}
+                        <div className="main-grid">
+                            {/* Camera Section - FIXED: Now always visible when open */}
+                            {showCamera && (
+                                <div className="animate-in camera-section" style={{ background: 'white', borderRadius: '15px', boxShadow: '0 8px 30px rgba(0,0,0,0.1)', padding: '15px', position: 'relative', zIndex: 10 }}>
+                                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
+                                        <h2 style={{ fontSize: '1.2rem', fontWeight: 'bold' }}>📷 Kamera</h2>
+                                        <div style={{ display: 'flex', gap: '6px' }}>
+                                            <button
+                                                onClick={switchCamera}
+                                                style={{ background: '#3b82f6', color: 'white', padding: '6px 12px', borderRadius: '8px', fontWeight: 'bold', border: 'none', cursor: 'pointer', fontSize: '0.75rem' }}
+                                            >
+                                                🔄 {facingMode === 'user' ? 'Belakang' : 'Depan'}
+                                            </button>
+                                            <button
+                                                onClick={stopCamera}
+                                                style={{ background: '#ef4444', color: 'white', padding: '6px 12px', borderRadius: '8px', fontWeight: 'bold', border: 'none', cursor: 'pointer', fontSize: '0.75rem' }}
+                                            >
+                                                ✖️ Tutup
+                                            </button>
+                                        </div>
+                                    </div>
+                                    
+                                    <div style={{ position: 'relative', width: '100%', borderRadius: '12px', overflow: 'hidden', border: '3px solid #a855f7' }}>
+                                        <video
+                                            ref={videoRef}
+                                            autoPlay
+                                            playsInline
+                                            muted
+                                            className={facingMode === 'user' ? 'video-mirror' : ''}
+                                            style={{ 
+                                                width: '100%',
+                                                height: 'auto',
+                                                display: 'block',
+                                                filter: getFilterStyle(filter),
+                                                backgroundColor: '#000'
+                                            }}
+                                        />
+                                        {countdown && (
+                                            <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(0,0,0,0.7)' }}>
+                                                <span style={{ color: 'white', fontSize: '80px', fontWeight: 'bold', animation: 'pulse 1s infinite' }}>{countdown}</span>
+                                            </div>
+                                        )}
+                                    </div>
+                                    
+                                    <button
+                                        onClick={takePhoto}
+                                        disabled={countdown !== null}
+                                        style={{ marginTop: '12px', width: '100%', background: countdown !== null ? '#9ca3af' : 'linear-gradient(135deg, #ef4444 0%, #dc2626 100%)', color: 'white', padding: '14px', borderRadius: '10px', fontWeight: 'bold', border: 'none', cursor: countdown !== null ? 'not-allowed' : 'pointer', fontSize: '1rem', boxShadow: countdown !== null ? 'none' : '0 4px 12px rgba(239, 68, 68, 0.4)' }}
+                                    >
+                                        📸 JEPRET! ({photos.length}/{layouts[layout].max})
+                                    </button>
+                                </div>
+                            )}
+
+                            {/* Control Panel (Padding lebih kecil) */}
+                            <div className="animate-in control-panel" style={{ background: 'white', borderRadius: '15px', boxShadow: '0 8px 30px rgba(0,0,0,0.1)', padding: '15px' }}>
+                                <h2 style={{ fontSize: '1.4rem', fontWeight: 'bold', marginBottom: '15px', color: '#8b5cf6' }}>🎨 Kontrol Kreatif</h2>
+
+                                {/* Camera Toggle */}
+                                {!showCamera && (
+                                    <button
+                                        onClick={startCamera}
+                                        style={{ width: '100%', background: 'linear-gradient(135deg, #a855f7 0%, #ec4899 100%)', color: 'white', padding: '14px', borderRadius: '10px', fontWeight: 'bold', border: 'none', cursor: 'pointer', fontSize: '1rem', marginBottom: '15px', boxShadow: '0 4px 15px rgba(168, 85, 247, 0.4)' }}
+                                    >
+                                        📷 BUKA KAMERA
+                                    </button>
+                                )}
+
+                                {/* Preview Photos */}
+                                {photos.length > 0 && (
+                                    <div style={{ marginBottom: '15px', padding: '12px', background: 'linear-gradient(135deg, #fce7f3 0%, #e9d5ff 100%)', borderRadius: '12px' }}>
+                                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
+                                            <h3 style={{ fontWeight: 'bold', fontSize: '0.9rem' }}>📸 Foto Hasil ({photos.length})</h3>
+                                            <button onClick={() => setPhotos(photos.slice(0, -1))} style={{ background: '#ef4444', color: 'white', padding: '4px 10px', borderRadius: '6px', border: 'none', cursor: 'pointer', fontSize: '0.75rem', fontWeight: 'bold' }}>
+                                                🗑️ Hapus Terakhir
+                                            </button>
+                                        </div>
+                                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(60px, 1fr))', gap: '6px' }}>
+                                            {photos.map((photo, i) => (
+                                                <div key={i} style={{ aspectRatio: '1', overflow: 'hidden', borderRadius: '6px', border: '2px solid #a855f6', boxShadow: '0 2px 5px rgba(0,0,0,0.1)' }}>
+                                                    <img src={photo} className="photo-mirror" style={{ width: '100%', height: '100%', objectFit: 'cover', filter: getFilterStyle(filter) }} alt={`Photo ${i+1}`} />
+                                                </div>
+                                            ))}
+                                        </div>
+                                    </div>
+                                )}
+
+                                {/* Layout Selection (Padding lebih kecil) */}
+                                <div style={{ marginBottom: '15px' }}>
+                                    <label style={{ display: 'block', fontWeight: 'bold', marginBottom: '8px', fontSize: '0.9rem' }}>📐 Layout Grid</label>
+                                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '6px' }}>
+                                        {Object.keys(layouts).map(l => (
+                                            <button
+                                                key={l}
+                                                onClick={() => setLayout(l)}
+                                                style={{ padding: '8px 5px', borderRadius: '8px', fontWeight: 'bold', border: layout === l ? '2px solid #a855f7' : 'none', cursor: 'pointer', background: layout === l ? 'linear-gradient(135deg, #a855f7 0%, #ec4899 100%)' : '#f3f4f6', color: layout === l ? 'white' : '#374151', transition: 'all 0.3s', fontSize: '0.75rem' }}
+                                            >
+                                                {l}
+                                            </button>
+                                        ))}
+                                    </div>
+                                </div>
+
+                                {/* Frame Selection (Padding dan Font lebih kecil) */}
+                                <div style={{ marginBottom: '15px' }}>
+                                    <label style={{ display: 'block', fontWeight: 'bold', marginBottom: '8px', fontSize: '0.9rem' }}>🖼️ Frame Style</label>
+                                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '6px' }}>
+                                        {frames.map(f => (
+                                            <button
+                                                key={f.id}
+                                                onClick={() => setFrame(f.id)}
+                                                style={{ padding: '8px 4px', borderRadius: '8px', fontWeight: 'bold', border: frame === f.id ? '2px solid #ec4899' : 'none', cursor: 'pointer', background: frame === f.id ? 'linear-gradient(135deg, #ec4899 0%, #f59e0b 100%)' : '#f3f4f6', color: frame === f.id ? 'white' : '#374151', fontSize: '0.7rem' }}
+                                            >
+                                                {f.name}
+                                            </button>
+                                        ))}
+                                    </div>
+                                </div>
+
+                                {/* Filter Selection (Padding dan Font lebih kecil) */}
+                                <div style={{ marginBottom: '15px' }}>
+                                    <label style={{ display: 'block', fontWeight: 'bold', marginBottom: '8px', fontSize: '0.9rem' }}>🎨 Filter Foto</label>
+                                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '6px' }}>
+                                        {filters.map(f => (
+                                            <button
+                                                key={f.id}
+                                                onClick={() => setFilter(f.id)}
+                                                style={{ padding: '8px 4px', borderRadius: '8px', fontWeight: 'bold', border: filter === f.id ? '2px solid #3b82f6' : 'none', cursor: 'pointer', background: filter === f.id ? 'linear-gradient(135deg, #3b82f6 0%, #06b6d4 100%)' : '#f3f4f6', color: filter === f.id ? 'white' : '#374151', fontSize: '0.65rem' }}
+                                            >
+                                                {f.emoji} {f.name}
+                                            </button>
+                                        ))}
+                                    </div>
+                                </div>
+
+                                {/* Advanced Filters (Padding, Font, dan Margin lebih kecil) */}
+                                <div style={{ marginBottom: '15px', padding: '12px', background: 'linear-gradient(135deg, #fef3c7 0%, #fed7aa 100%)', borderRadius: '12px' }}>
+                                    <h3 style={{ fontWeight: 'bold', marginBottom: '10px', fontSize: '0.9rem' }}>⚙️ Filter Lanjutan</h3>
+                                    
+                                    <div style={{ marginBottom: '8px' }}>
+                                        <label style={{ display: 'block', fontSize: '0.8rem', marginBottom: '3px', fontWeight: '600' }}>💡 Brightness: {brightness}%</label>
+                                        <input type="range" min="50" max="200" value={brightness} onChange={(e) => setBrightness(e.target.value)} style={{ width: '100%', accentColor: '#a855f7' }} />
+                                    </div>
+
+                                    <div style={{ marginBottom: '8px' }}>
+                                        <label style={{ display: 'block', fontSize: '0.8rem', marginBottom: '3px', fontWeight: '600' }}>🎭 Contrast: {contrast}%</label>
+                                        <input type="range" min="50" max="200" value={contrast} onChange={(e) => setContrast(e.target.value)} style={{ width: '100%', accentColor: '#ec4899' }} />
+                                    </div>
+
+                                    <div style={{ marginBottom: '8px' }}>
+                                        <label style={{ display: 'block', fontSize: '0.8rem', marginBottom: '3px', fontWeight: '600' }}>🌈 Saturation: {saturation}%</label>
+                                        <input type="range" min="0" max="300" value={saturation} onChange={(e) => setSaturation(e.target.value)} style={{ width: '100%', accentColor: '#3b82f6' }} />
+                                    </div>
+
+                                    <div style={{ marginBottom: '8px' }}>
+                                        <label style={{ display: 'block', fontSize: '0.8rem', marginBottom: '3px', fontWeight: '600' }}>🌀 Blur: {blur}px</label>
+                                        <input type="range" min="0" max="10" value={blur} onChange={(e) => setBlur(e.target.value)} style={{ width: '100%', accentColor: '#06b6d4' }} />
+                                    </div>
+
+                                    <div>
+                                        <label style={{ display: 'block', fontSize: '0.8rem', marginBottom: '3px', fontWeight: '600' }}>🎨 Hue Rotate: {hue}°</label>
+                                        <input type="range" min="0" max="360" value={hue} onChange={(e) => setHue(e.target.value)} style={{ width: '100%', accentColor: '#f59e0b' }} />
+                                    </div>
+                                </div>
+
+                                {/* Background Pattern */}
+                                <div style={{ marginBottom: '15px' }}>
+                                    <label style={{ display: 'block', fontWeight: 'bold', marginBottom: '8px', fontSize: '0.9rem' }}>🎭 Background Pattern</label>
+                                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '6px', marginBottom: '10px' }}>
+                                        {bgPatterns.map(p => (
+                                            <button
+                                                key={p.id}
+                                                onClick={() => setBgPattern(p.id)}
+                                                style={{ padding: '8px', borderRadius: '8px', fontWeight: 'bold', border: bgPattern === p.id ? '2px solid #8b5cf6' : 'none', cursor: 'pointer', background: bgPattern === p.id ? '#8b5cf6' : '#f3f4f6', color: bgPattern === p.id ? 'white' : '#374151', fontSize: '0.8rem' }}
+                                            >
+                                                {p.emoji} {p.name}
+                                            </button>
+                                        ))}
+                                    </div>
+                                </div>
+
+                                {/* Background Color */}
+                                <div style={{ marginBottom: '15px' }}>
+                                    <label style={{ display: 'block', fontWeight: 'bold', marginBottom: '8px', fontSize: '0.9rem' }}>🎨 Warna Background</label>
+                                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(8, 1fr)', gap: '4px' }}>
+                                        {bgColors.map(c => (
+                                            <button
+                                                key={c.color}
+                                                onClick={() => setBgColor(c.color)}
+                                                title={c.name}
+                                                style={{ width: '100%', aspectRatio: '1', borderRadius: '6px', border: bgColor === c.color ? '3px solid #8b5cf6' : '1px solid #d1d5db', cursor: 'pointer', background: c.color, boxShadow: bgColor === c.color ? '0 3px 10px rgba(139, 92, 246, 0.5)' : 'none', transition: 'all 0.3s' }}
+                                            />
+                                        ))}
+                                    </div>
+                                </div>
+
+                                {/* Stickers (Padding, Font, dan Grid lebih kecil) */}
+                                <div style={{ marginBottom: '15px', padding: '12px', background: 'linear-gradient(135deg, #dbeafe 0%, #e9d5ff 100%)', borderRadius: '12px' }}>
+                                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
+                                        <label style={{ fontWeight: 'bold', fontSize: '0.9rem' }}>😊 Stiker & Emoji</label>
+                                        {stickers.length > 0 && (
+                                            <button onClick={() => setStickers(stickers.slice(0, -1))} style={{ background: '#ef4444', color: 'white', padding: '4px 8px', borderRadius: '6px', border: 'none', cursor: 'pointer', fontSize: '0.75rem', fontWeight: 'bold' }}>
+                                                🗑️ Hapus
+                                            </button>
+                                        )}
+                                    </div>
+                                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(10, 1fr)', gap: '4px', marginBottom: '8px', maxHeight: '100px', overflowY: 'auto', padding: '4px' }}>
+                                        {stickerOptions.map((s, idx) => (
+                                            <button
+                                                key={idx}
+                                                onClick={() => addSticker(s)}
+                                                style={{ fontSize: '1.2rem', background: 'white', border: '1px solid #e5e7eb', cursor: 'pointer', borderRadius: '4px', padding: '4px', transition: 'all 0.2s' }}
+                                                onMouseOver={(e) => e.target.style.transform = 'scale(1.2)'}
+                                                onMouseOut={(e) => e.target.style.transform = 'scale(1)'}
+                                            >
+                                                {s}
+                                            </button>
+                                        ))}
+                                    </div>
+                                    <button
+                                        onClick={addCustomEmoji}
+                                        style={{ width: '100%', background: 'linear-gradient(135deg, #8b5cf6 0%, #a855f7 100%)', color: 'white', padding: '10px', borderRadius: '8px', fontWeight: 'bold', border: 'none', cursor: 'pointer', fontSize: '0.85rem' }}
+                                    >
+                                        ➕ Tambah Emoji/Text Custom
+                                    </button>
+                                    {stickers.length > 0 && (
+                                        <div style={{ marginTop: '6px', fontSize: '0.75rem', color: '#6b7280', textAlign: 'center' }}>
+                                            ✨ {stickers.length} stiker ditambahkan
+                                        </div>
+                                    )}
+                                </div>
+
+                                {/* Text Overlay (Padding dan Font lebih kecil) */}
+                                <div style={{ marginBottom: '15px', padding: '12px', background: 'linear-gradient(135deg, #fce7f3 0%, #fecaca 100%)', borderRadius: '12px' }}>
+                                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
+                                        <label style={{ fontWeight: 'bold', fontSize: '0.9rem' }}>✍️ Text Overlay</label>
+                                        {textOverlays.length > 0 && (
+                                            <button onClick={() => setTextOverlays(textOverlays.slice(0, -1))} style={{ background: '#ef4444', color: 'white', padding: '4px 8px', borderRadius: '6px', border: 'none', cursor: 'pointer', fontSize: '0.75rem', fontWeight: 'bold' }}>
+                                                🗑️ Hapus
+                                            </button>
+                                        )}
+                                    </div>
+                                    <button
+                                        onClick={addText}
+                                        style={{ width: '100%', background: 'linear-gradient(135deg, #3b82f6 0%, #06b6d4 100%)', color: 'white', padding: '12px', borderRadius: '8px', fontWeight: 'bold', border: 'none', cursor: 'pointer', fontSize: '0.85rem' }}
+                                    >
+                                        ➕ Tambah Text Kustom
+                                    </button>
+                                    {textOverlays.length > 0 && (
+                                        <div style={{ marginTop: '8px', padding: '8px', background: 'white', borderRadius: '6px' }}>
+                                            <p style={{ fontSize: '0.75rem', color: '#6b7280', marginBottom: '4px' }}>📝 Text yang ditambahkan:</p>
+                                            {textOverlays.map((t, i) => (
+                                                <div key={t.id} style={{ fontSize: '0.8rem', color: '#374151', marginBottom: '2px', fontWeight: '600' }}>
+                                                    {i + 1}. "{t.text}" - {t.color} ({t.size}px)
+                                                </div>
+                                            ))}
+                                        </div>
+                                    )}
+                                </div>
+
+                                {/* Action Buttons (Padding dan Font lebih kecil) */}
+                                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', marginTop: '15px' }}>
+                                    <button
+                                        onClick={downloadPhotocard}
+                                        disabled={photos.length === 0}
+                                        style={{ background: photos.length === 0 ? '#9ca3af' : 'linear-gradient(135deg, #10b981 0%, #059669 100%)', color: 'white', padding: '14px', borderRadius: '10px', fontWeight: 'bold', border: 'none', cursor: photos.length === 0 ? 'not-allowed' : 'pointer', fontSize: '0.95rem', boxShadow: photos.length === 0 ? 'none' : '0 4px 12px rgba(16, 185, 129, 0.4)' }}
+                                    >
+                                        ⬇️ DOWNLOAD
+                                    </button>
+                                    <button
+                                        onClick={resetAll}
+                                        style={{ background: 'linear-gradient(135deg, #ef4444 0%, #dc2626 100%)', color: 'white', padding: '14px', borderRadius: '10px', fontWeight: 'bold', border: 'none', cursor: 'pointer', fontSize: '0.95rem', boxShadow: '0 4px 12px rgba(239, 68, 68, 0.4)' }}
+                                    >
+                                        🔄 RESET
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+
+                        {/* Footer Info (Padding dan Font lebih kecil) */}
+                        <div style={{ marginTop: '15px', textAlign: 'center', color: '#6b7280', fontSize: '0.8rem', padding: '10px', background: 'white', borderRadius: '12px', boxShadow: '0 3px 10px rgba(0,0,0,0.08)' }}>
+                            <p style={{ marginBottom: '4px', fontWeight: 'bold', color: '#8b5cf6' }}>🎉 Tips & Trik:</p>
+                            <p style={{ marginBottom: '2px' }}>• Gunakan filter dan frame berbeda untuk hasil lebih menarik!</p>
+                            <p style={{ marginBottom: '2px' }}>• Tambahkan stiker dan text untuk personalisasi lebih!</p>
+                            <p style={{ marginBottom: '2px' }}>• Pilih background pattern untuk tampilan lebih keren!</p>
+                            <p style={{ marginTop: '6px', fontSize: '0.75rem' }}>Made with ❤️ by Tomy | V3 Enhanced Edition</p>
+                        </div>
+
+                        {/* Hidden Canvas */}
+                        <canvas ref={canvasRef} style={{ display: 'none' }} />
+                        <a ref={downloadRef} style={{ display: 'none' }} />
+                    </div>
+                </div>
+            );
+        };
+
+        ReactDOM.render(<TomyPhotocard />, document.getElementById('root'));
+    </script>
+</body>
+</html>
